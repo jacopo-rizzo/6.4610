@@ -77,6 +77,7 @@ class SpeculativeDecoder:
         draft_temperature_scale: float = 1.0,
         superword_bonus: float = 0.0,
         redraw: bool = False,
+        draft_cost_multiplier: int = 1,
     ):
         if method not in METHODS + CONTROL_METHODS:
             raise ValueError(f"method must be one of {METHODS}, got {method!r}")
@@ -90,7 +91,8 @@ class SpeculativeDecoder:
         self.target_vocab = target_vocab
         self.draft_vocab = draft_vocab
         self.drafter = Drafter(draft, draft_vocab, target_vocab.vocab_size,
-                               rows=ROWS_FOR_METHOD[method], superword_bonus=superword_bonus)
+                               rows=ROWS_FOR_METHOD[method], superword_bonus=superword_bonus,
+                               cost_multiplier=draft_cost_multiplier)
         # After a rejection, re-draw the rejected draft token given the target's own token
         # and open the next round with the rest of that superword (Drafter.redraw). Costs
         # no draft pass. Only meaningful for the two superword methods.

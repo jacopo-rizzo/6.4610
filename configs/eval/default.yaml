@@ -41,6 +41,9 @@ speculative:
   # draft pass); targets rounds that would otherwise start in the middle of a superword.
   superword_logit_bonus: 0.0
   redraw_after_rejection: false
+  # Experiments only: compute every draft pass this many times, to emulate a draft step
+  # that costs that many times as much relative to the target. Decisions are unchanged.
+  draft_cost_multiplier: 1
   max_target_tokens_per_round: 64
   temperatures: [0.0, 0.7, 1.0]
   top_p: 1.0

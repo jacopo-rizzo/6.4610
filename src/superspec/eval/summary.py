@@ -53,7 +53,8 @@ def aggregate(rows: list[dict]) -> list[dict]:
                 totals[key].update(stop_below=row.get("stop_below", 0.0),
                                    temp_scale=row.get("temp_scale", 1.0),
                                    sw_bonus=row.get("sw_bonus", 0.0),
-                                   redraw=row.get("redraw", False))
+                                   redraw=row.get("redraw", False),
+                                   draft_cost=row.get("draft_cost", 1))
                 totals[key].update({f: 0.0 for f in SUM_FIELDS + ROUND_START_FIELDS},
                                    category=category, prompts=0)
             t = totals[key]
@@ -78,7 +79,8 @@ def aggregate(rows: list[dict]) -> list[dict]:
             "temperature": t["temperature"], "category": t["category"], "method": t["method"],
             "draft": t["draft"], "draft_len_bytes": t["draft_len_bytes"],
             "stop_below": t["stop_below"], "temp_scale": t["temp_scale"],
-            "sw_bonus": t["sw_bonus"], "redraw": t["redraw"], "prompts": t["prompts"],
+            "sw_bonus": t["sw_bonus"], "redraw": t["redraw"], "draft_cost": t["draft_cost"],
+            "prompts": t["prompts"],
             "bytes_per_second": round(bps, 2),
             "speedup": round(bps / base, 3) if base else None,
             "token_acceptance": _ratio(t["accepted_tokens"], t["proposed_tokens"]),
@@ -111,7 +113,7 @@ def aggregate(rows: list[dict]) -> list[dict]:
     summary.sort(key=lambda s: (s["category"] != "all", s["category"], s["temperature"],
                                 s["method"] != "autoregressive", str(s["draft"]),
                                 s["method"], s["draft_len_bytes"] or 0, s["stop_below"],
-                                s["temp_scale"], s["sw_bonus"], s["redraw"]))
+                                s["temp_scale"], s["sw_bonus"], s["redraw"], s["draft_cost"]))
     return summary
 
 

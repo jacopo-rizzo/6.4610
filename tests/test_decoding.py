@@ -287,3 +287,14 @@ def test_redraw_and_bonus_keep_greedy_output(setup):
         assert r.tokens == expected, name
         if name == "standard":
             assert r.redraw_rounds == 0          # nothing to re-draw without superwords
+
+
+def test_draft_cost_multiplier_changes_nothing_but_time(setup):
+    *_, prompt = setup
+    for sampling in (SamplingConfig(temperature=0.0), SamplingConfig(temperature=0.8)):
+        for name in ("standard", "superword"):
+            a = decoders(setup, sampling)[name].generate(prompt, 20, torch.Generator().manual_seed(5))
+            b = decoders(setup, sampling, draft_cost_multiplier=3)[name].generate(
+                prompt, 20, torch.Generator().manual_seed(5))
+            assert a.tokens == b.tokens and a.draft_steps == b.draft_steps, name
+            assert a.accepted_per_round == b.accepted_per_round, name

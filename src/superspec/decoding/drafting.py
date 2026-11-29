@@ -74,7 +74,8 @@ class Drafter:
     """Wraps a draft model and its vocab (standard or SuperBPE)."""
 
     def __init__(self, draft: CachedLM, vocab, target_vocab_size: int,
-                 rows: str = "length_aware", superword_bonus: float = 0.0):
+                 rows: str = "length_aware", superword_bonus: float = 0.0,
+                 cost_multiplier: int = 1):
         if rows not in ROW_RULES:
             raise ValueError(f"rows must be one of {ROW_RULES}, got {rows!r}")
         self.lm = draft
@@ -85,6 +86,10 @@ class Drafter:
         # more text per forward pass. The verifier gets the distribution the draft really
         # sampled from, so any value keeps the output exact.
         self.superword_bonus = superword_bonus if vocab.vocab_size > target_vocab_size else 0.0
+        # Experiments only: compute every draft forward pass this many times, to emulate a
+        # draft whose step costs that many times as much (equivalently, a faster target).
+        # The repeated passes give the same logits, so every decision is unchanged.
+        self.cost_multiplier = max(1, int(cost_multiplier))
         expansions = [vocab.expand(w) for w in range(vocab.vocab_size)]
         self._exact = {e: w for w, e in enumerate(expansions)}     # expansion -> draft token
         # first_target[w] = first target token of draft token w, for the marginal above.
@@ -195,6 +200,8 @@ class Drafter:
         tokens = list(context)
         for _ in range(max_steps):
             logits = self.lm.logits(tokens, 1)[0, : self.vocab.vocab_size]
+            for _ in range(self.cost_multiplier - 1):
+                self.lm.logits(tokens, 1)
             proposal.num_steps += 1
             if self.superword_bonus:
                 logits = logits.clone()

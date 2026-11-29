@@ -36,6 +36,7 @@ class RunSpec:
     temp_scale: float = 1.0          # speculative.draft_temperature_scale
     sw_bonus: float = 0.0            # speculative.superword_logit_bonus
     redraw: bool = False             # speculative.redraw_after_rejection
+    draft_cost: int = 1              # speculative.draft_cost_multiplier (emulated draft cost)
 
     @property
     def key(self) -> str:
@@ -49,6 +50,8 @@ class RunSpec:
             key += f"|bonus={self.sw_bonus}"
         if self.redraw:
             key += "|redraw"
+        if self.draft_cost != 1:
+            key += f"|cost={self.draft_cost}"
         return key
 
 
@@ -67,12 +70,13 @@ def build_run_specs(cfg, drafts: dict[str, Draft]) -> list[RunSpec]:
             scale = float(spec_cfg.get("draft_temperature_scale", 1.0))
             bonus = float(spec_cfg.get("superword_logit_bonus", 0.0))
             redraw = bool(spec_cfg.get("redraw_after_rejection", False))
+            cost = int(spec_cfg.get("draft_cost_multiplier", 1))
             for method in methods:
                 for n_bytes in spec_cfg.draft_len_bytes:
                     superword = method.startswith("superword")    # the only methods they affect
                     specs.append(RunSpec(float(temperature), method, name, int(n_bytes), stop,
                                          scale, bonus if superword else 0.0,
-                                         redraw and superword))
+                                         redraw and superword, cost))
     return specs
 
 
@@ -98,6 +102,7 @@ def make_generate_fn(spec: RunSpec, cfg, target: Target, drafts: dict[str, Draft
         draft_temperature_scale=spec.temp_scale,
         superword_bonus=spec.sw_bonus,
         redraw=spec.redraw,
+        draft_cost_multiplier=spec.draft_cost,
     )
     return lambda prompt, gen: decoder.generate(prompt, max_new, gen)
 
