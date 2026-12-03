@@ -71,12 +71,25 @@ def build_run_specs(cfg, drafts: dict[str, Draft]) -> list[RunSpec]:
             bonus = float(spec_cfg.get("superword_logit_bonus", 0.0))
             redraw = bool(spec_cfg.get("redraw_after_rejection", False))
             cost = int(spec_cfg.get("draft_cost_multiplier", 1))
+            per_method = spec_cfg.get("per_method", None) or {}
             for method in methods:
-                for n_bytes in spec_cfg.draft_len_bytes:
+                # speculative.per_method.<method>.<key> replaces the shared value of
+                # draft_len_bytes (one length), draft_stop_below, draft_temperature_scale,
+                # superword_logit_bonus or redraw_after_rejection for that method, so one
+                # benchmark can hold every method at its own tuned setting.
+                own = per_method.get(method, None) or {}
+                lengths = spec_cfg.draft_len_bytes
+                if "draft_len_bytes" in own:
+                    lengths = [own["draft_len_bytes"]]
+                m_stop = float(own.get("draft_stop_below", stop))
+                m_scale = float(own.get("draft_temperature_scale", scale))
+                m_bonus = float(own.get("superword_logit_bonus", bonus))
+                m_redraw = bool(own.get("redraw_after_rejection", redraw))
+                for n_bytes in lengths:
                     superword = method.startswith("superword")    # the only methods they affect
-                    specs.append(RunSpec(float(temperature), method, name, int(n_bytes), stop,
-                                         scale, bonus if superword else 0.0,
-                                         redraw and superword, cost))
+                    specs.append(RunSpec(float(temperature), method, name, int(n_bytes), m_stop,
+                                         m_scale, m_bonus if superword else 0.0,
+                                         m_redraw and superword, cost))
     return specs
 
 
@@ -123,28 +136,47 @@ def run_benchmark(cfg, target: Target, drafts: dict[str, Draft], prompts: list[P
     specs = build_run_specs(cfg, drafts)
     logger.info("%d runs x %d prompts -> %s", len(specs), len(prompts), results_path)
 
+    def record(f, spec, generate, i):
+        # Same seed per prompt across runs, so runs differ only in method.
+        gen = torch.Generator(device=device).manual_seed(cfg.seed + i)
+        result = generate(prompt_ids[i], gen)
+        row = {"run": spec.key, **asdict(spec), "prompt_id": prompts[i].id,
+               "category": prompts[i].category,
+               "phase_breakdown": bool(cfg.timing.get("phase_breakdown", False)),
+               "interleaved": bool(cfg.timing.get("interleave", False)),
+               **result.summary()}
+        if cfg.get("save_outputs", True):
+            row["output"] = target.vocab.decode(result.tokens)
+        f.write(json.dumps(row) + "\n")
+        f.flush()
+
+    def warm_up(generate):   # warm up kernels and caches; these generations are not recorded
+        for i in range(min(cfg.timing.get("warmup_prompts", 0), len(prompts))):
+            generate(prompt_ids[i], torch.Generator(device=device).manual_seed(0))
+
+    if cfg.timing.get("interleave", False):
+        # Every run on prompt 1, then every run on prompt 2, and so on, with the order rotated
+        # from prompt to prompt. Slow drift of the machine's speed then affects all runs
+        # equally, which a run-after-run benchmark does not guarantee.
+        fns = [make_generate_fn(spec, cfg, target, drafts) for spec in specs]
+        for generate in fns:
+            warm_up(generate)
+        with open(results_path, "a") as f:
+            for i, prompt in enumerate(prompts):
+                for j in range(len(specs)):
+                    k = (i + j) % len(specs)
+                    if (specs[k].key, prompt.id) not in done:
+                        record(f, specs[k], fns[k], i)
+        return results_path
+
     for k, spec in enumerate(specs):
         todo = [i for i, p in enumerate(prompts) if (spec.key, p.id) not in done]
         if not todo:
             continue
         logger.info("[%d/%d] %s (%d prompts)", k + 1, len(specs), spec.key, len(todo))
         generate = make_generate_fn(spec, cfg, target, drafts)
-
-        # Warm up kernels and caches; these generations are not recorded.
-        for i in range(min(cfg.timing.get("warmup_prompts", 0), len(prompts))):
-            generate(prompt_ids[i], torch.Generator(device=device).manual_seed(0))
-
+        warm_up(generate)
         with open(results_path, "a") as f:
             for i in todo:
-                # Same seed per prompt across runs, so runs differ only in method.
-                gen = torch.Generator(device=device).manual_seed(cfg.seed + i)
-                result = generate(prompt_ids[i], gen)
-                row = {"run": spec.key, **asdict(spec), "prompt_id": prompts[i].id,
-                       "category": prompts[i].category,
-                       "phase_breakdown": bool(cfg.timing.get("phase_breakdown", False)),
-                       **result.summary()}
-                if cfg.get("save_outputs", True):
-                    row["output"] = target.vocab.decode(result.tokens)
-                f.write(json.dumps(row) + "\n")
-                f.flush()
+                record(f, spec, generate, i)
     return results_path

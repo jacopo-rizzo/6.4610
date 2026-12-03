@@ -76,6 +76,9 @@ timing:
   # baseline has none), so keep this false for reported speedups. Set it true
   # in a separate diagnostic run to get draft_ms_per_step / target_ms_per_pass.
   phase_breakdown: false
+  # true: run all configurations on prompt 1, then on prompt 2, ... (order rotated per
+  # prompt) so that drift of the machine's speed affects every configuration equally.
+  interleave: false
 
 save_outputs: true           # store generated text in results.jsonl
 

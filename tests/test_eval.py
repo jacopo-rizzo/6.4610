@@ -157,3 +157,23 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok ", name)
+
+
+def test_run_specs_per_method_settings():
+    from types import SimpleNamespace
+    from omegaconf import OmegaConf
+    from superspec.eval.speed import build_run_specs
+    cfg = OmegaConf.create({"include_autoregressive_baseline": True, "speculative": {
+        "temperatures": [1.0], "methods": {"standard": ["standard"], "superbpe": ["superword"]},
+        "draft_len_bytes": [16], "draft_stop_below": 0.2, "redraw_after_rejection": False,
+        "per_method": {"superword": {"draft_len_bytes": 32, "redraw_after_rejection": True, "superword_logit_bonus": 0.5}}}})
+    drafts = {"std": SimpleNamespace(vocab=SimpleNamespace(name="x", vocab_size=10, base_vocab_size=10)),
+              "sup": SimpleNamespace(vocab=SimpleNamespace(name="x_superbpe", vocab_size=20, base_vocab_size=10))}
+    import superspec.eval.speed as speed
+    kinds = iter(["standard", "superbpe"]); old = speed.vocab_kind; speed.vocab_kind = lambda v: next(kinds)
+    try: specs = build_run_specs(cfg, drafts)
+    finally: speed.vocab_kind = old
+    by = {s.method: s for s in specs}
+    assert by["standard"].draft_len_bytes == 16 and not by["standard"].redraw and by["standard"].sw_bonus == 0.0
+    assert by["superword"].draft_len_bytes == 32 and by["superword"].redraw and by["superword"].sw_bonus == 0.5
+    assert by["superword"].stop_below == 0.2 and len(specs) == 3
