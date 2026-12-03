@@ -1,0 +1,15 @@
+# Spec-Bench for the token-matched SuperBPE draft: the improved drafts of specbench_v2.yaml plus
+# a SuperBPE draft whose pretraining was continued until it had seen as many training TOKENS as
+# the standard draft (about 1.32 passes over the same text), then distilled the same way.
+defaults: specbench_v2.yaml
+
+drafts:
+  - name: std_110m_4l
+    checkpoint: ${oc.env:CKPT_DIR}/drafts/distill_v2/draft_110m_4l_${target.name}
+    tokenizer: ${target.tokenizer}
+  - name: superbpe_110m_4l
+    checkpoint: ${oc.env:CKPT_DIR}/drafts/distill_v2/draft_110m_4l_${target.name}_superbpe
+    tokenizer: ${target.superbpe_tokenizer}
+  - name: superbpe_110m_4l_tm
+    checkpoint: ${oc.env:CKPT_DIR}/drafts/distill_v2_tm/draft_110m_4l_${target.name}_superbpe
+    tokenizer: ${target.superbpe_tokenizer}
