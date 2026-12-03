@@ -1,0 +1,11 @@
+# Spec-Bench, equal drafting-time comparison: the 4-layer standard draft of specbench_v2.yaml
+# against a 6-layer SuperBPE draft (configs/model/draft_160m_6l.yaml), same training recipe.
+defaults: specbench_v2.yaml
+
+drafts:
+  - name: std_110m_4l
+    checkpoint: ${oc.env:CKPT_DIR}/drafts/distill_v2/draft_110m_4l_${target.name}
+    tokenizer: ${target.tokenizer}
+  - name: superbpe_160m_6l
+    checkpoint: ${oc.env:CKPT_DIR}/drafts/distill_v2/draft_160m_6l_${target.name}_superbpe
+    tokenizer: ${target.superbpe_tokenizer}
